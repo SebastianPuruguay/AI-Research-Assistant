@@ -15,6 +15,8 @@ class Settings(BaseSettings):
     llm_provider: str = "ollama"
     ollama_model: str = "llama3.2:3b"
     ollama_base_url: str = "http://localhost:11434"
+    llamaindex_collection_name: str = "llamaindex_documents"
+    cors_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
     openai_api_key: str | None = None
     openai_model: str = "gpt-5.2"
 

@@ -209,7 +209,7 @@ La respuesta JSON incluye tambien:
 Los chunks, embeddings y metadata se guardan localmente en Chroma:
 
 ```text
-backend/data/chroma
+data/chroma
 ```
 
 Chroma guarda:
@@ -235,3 +235,119 @@ Fuentes:
 - documento.pdf, pagina 3
 - documento.pdf, pagina 5
 ```
+
+## Dia 04: Introduccion A LlamaIndex
+
+LlamaIndex es un framework para construir aplicaciones RAG. Ayuda a conectar documentos, indices vectoriales, motores de consulta y modelos LLM sin escribir todo el pipeline manualmente.
+
+En este proyecto ahora conviven dos caminos:
+
+- Pipeline manual: usa directamente `pypdf`, `sentence-transformers`, Chroma y Ollama.
+- Pipeline LlamaIndex: usa `Document`, `VectorStoreIndex`, Chroma y `QueryEngine`.
+
+### Que Aprendemos
+
+`Document loaders`: son la entrada de datos hacia LlamaIndex. Un loader convierte archivos o fuentes externas en objetos `Document`. En este backend el PDF se lee con `pypdf` y luego cada pagina se convierte en un `Document` de LlamaIndex con metadata.
+
+`VectorStoreIndex`: es el indice vectorial de LlamaIndex. Recibe documentos o nodes, crea embeddings y los guarda en un vector store. En este proyecto el vector store usado por LlamaIndex es Chroma.
+
+`QueryEngine`: es el motor de consulta. Toma una pregunta, recupera chunks relevantes desde el indice y genera una respuesta usando el LLM.
+
+`source_nodes`: son los chunks que LlamaIndex recupero para responder. Sirven para inspeccionar si el retrieval esta funcionando bien.
+
+### Configuracion
+
+En `backend/.env`:
+
+```text
+LLAMAINDEX_COLLECTION_NAME=llamaindex_documents
+LLM_PROVIDER=ollama
+OLLAMA_MODEL=llama3.2:3b
+OLLAMA_BASE_URL=http://localhost:11434
+```
+
+Instala las nuevas dependencias:
+
+```powershell
+cd backend
+pip install -r requirements.txt
+```
+
+### Crear Indice Con LlamaIndex
+
+Ruta:
+
+```text
+POST /documentos/llamaindex/upload
+```
+
+Con `curl`:
+
+```powershell
+curl.exe -X POST "http://127.0.0.1:8000/documentos/llamaindex/upload" -F "file=@C:\ruta\documento.pdf"
+```
+
+Respuesta esperada:
+
+```json
+{
+  "message": "Indice creado con LlamaIndex.",
+  "filename": "documento.pdf",
+  "pages": 5,
+  "upload_id": "7c2f5e2a-8c1c-4de0-bb74-ef2c6e33e941",
+  "documents_count": 5,
+  "indexed_nodes_count": 18,
+  "vector_index": "VectorStoreIndex",
+  "query_engine": "index.as_query_engine()"
+}
+```
+
+### Consultar Indice Con LlamaIndex
+
+Ruta:
+
+```text
+POST /documentos/llamaindex/preguntar
+```
+
+Body:
+
+```json
+{
+  "question": "Cual es el objetivo del documento?",
+  "top_k": 3
+}
+```
+
+Respuesta esperada:
+
+```json
+{
+  "question": "Cual es el objetivo del documento?",
+  "top_k": 3,
+  "response": "Respuesta:\n...\n\nFuentes:\n- documento.pdf, pagina 3",
+  "answer": "...",
+  "sources": ["documento.pdf, pagina 3"],
+  "retrieved_chunks": [
+    {
+      "text": "Fragmento recuperado por LlamaIndex...",
+      "score": 0.72,
+      "metadata": {
+        "document_name": "documento.pdf",
+        "page": 3,
+        "upload_id": "7c2f5e2a-8c1c-4de0-bb74-ef2c6e33e941"
+      }
+    }
+  ]
+}
+```
+
+### Prueba Del Dia 04
+
+La prueba esta correcta si:
+
+1. Subes un PDF en `/documentos/llamaindex/upload`.
+2. Se crea un `VectorStoreIndex`.
+3. Preguntas en `/documentos/llamaindex/preguntar`.
+4. La respuesta usa contexto del documento.
+5. `retrieved_chunks` muestra los chunks que LlamaIndex recupero.

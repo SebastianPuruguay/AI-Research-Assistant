@@ -6,6 +6,10 @@ from pydantic import BaseModel, Field
 from app.config import settings
 from app.services.chunker import create_chunks_from_pages
 from app.services.embeddings import create_embeddings
+from app.services.llamaindex_service import (
+    build_index_from_pages,
+    query_index,
+)
 from app.services.llm import answer_with_context
 from app.services.pdf_extractor import extract_pages_from_pdf
 from app.services.vector_store import save_chunks, search_similar_chunks
@@ -98,4 +102,56 @@ def ask_question(request: QuestionRequest):
         "answer": llm_result["answer"],
         "sources": llm_result["sources"],
         "matches": matches,
+    }
+
+
+@router.post("/llamaindex/upload")
+async def upload_document_with_llamaindex(file: UploadFile = File(...)):
+    if file.content_type != "application/pdf":
+        raise HTTPException(status_code=400, detail="El archivo debe ser un PDF.")
+
+    pdf_bytes = await file.read()
+
+    if not pdf_bytes:
+        raise HTTPException(status_code=400, detail="El archivo PDF esta vacio.")
+
+    try:
+        pages = extract_pages_from_pdf(pdf_bytes)
+        index_result = build_index_from_pages(
+            pages=pages,
+            document_name=file.filename or "documento.pdf",
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    return {
+        "message": "Indice creado con LlamaIndex.",
+        "filename": file.filename,
+        "pages": len(pages),
+        "upload_id": index_result["upload_id"],
+        "documents_count": index_result["documents_count"],
+        "indexed_nodes_count": index_result["indexed_nodes_count"],
+        "vector_index": "VectorStoreIndex",
+        "query_engine": "index.as_query_engine()",
+    }
+
+
+@router.post("/llamaindex/preguntar")
+def ask_question_with_llamaindex(request: QuestionRequest):
+    question = request.question.strip()
+    if not question:
+        raise HTTPException(status_code=400, detail="La pregunta no puede estar vacia.")
+
+    try:
+        result = query_index(question=question, top_k=request.top_k)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    return {
+        "question": question,
+        "top_k": request.top_k,
+        "response": result["formatted"],
+        "answer": result["answer"],
+        "sources": result["sources"],
+        "retrieved_chunks": result["retrieved_chunks"],
     }

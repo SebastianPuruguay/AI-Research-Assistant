@@ -7,3 +7,7 @@ sentence-transformers
 chromadb
 openai
 httpx
+llama-index
+llama-index-embeddings-huggingface
+llama-index-llms-ollama
+llama-index-vector-stores-chroma
